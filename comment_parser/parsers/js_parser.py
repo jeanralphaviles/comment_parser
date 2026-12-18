@@ -31,25 +31,36 @@ def extract_comments(code: str) -> List[common.Comment]:
     line_counter = 1
     comment_start = 1
     string_char = ''
-    for char in code:
+    # Track brace depth separately for each nested template expression.
+    template_depths: List[int] = []
+    for index, char in enumerate(code):
+        if state == 1 and char not in ('/', '*'):
+            # After division, process the current character as code.
+            state = 0
         if state == 0:
             # Waiting for comment start character or beginning of
             # string.
             if char == '/':
                 state = 1
-            elif char in ('"', "'"):
+            elif char in ('"', "'", '`'):
                 string_char = char
                 state = 5
+            elif template_depths and char == '{':
+                template_depths[-1] += 1
+            elif template_depths and char == '}':
+                template_depths[-1] -= 1
+                if template_depths[-1] == 0:
+                    template_depths.pop()
+                    string_char = '`'
+                    state = 5
         elif state == 1:
             # Found comment start character, classify next character and
             # determine if single or multi-line comment.
             if char == '/':
                 state = 2
-            elif char == '*':
+            else:
                 comment_start = line_counter
                 state = 3
-            else:
-                state = 0
         elif state == 2:
             # In single-line comment, read characters until EOL.
             if char == '\n':
@@ -88,6 +99,10 @@ def extract_comments(code: str) -> List[common.Comment]:
                 state = 0
             elif char == '\\':
                 state = 6
+            elif string_char == '`' and code.startswith('${', index):
+                # The opening brace is counted on the next iteration.
+                template_depths.append(0)
+                state = 0
         elif state == 6:
             # In string literal, escaping current char.
             state = 5
