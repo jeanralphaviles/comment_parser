@@ -46,6 +46,35 @@ class JsParserTest(unittest.TestCase):
         comments = js_parser.extract_comments(code)
         self.assertEqual(comments, [])
 
+    def testWildcardPathInTemplateLiteral(self):
+        code = 'resources: [`arn:aws:logs:${region}:${account}:log-group/*`]'
+        self.assertEqual(js_parser.extract_comments(code), [])
+
+    def testEscapedBacktickInMultilineTemplate(self):
+        code = 'const msg = `first\\` // ignored\n/* ignored */`; // kept'
+        self.assertEqual(js_parser.extract_comments(code),
+                         [common.Comment(' kept', 2)])
+
+    def testTemplateLiteralAfterDivision(self):
+        code = 'const ratio = n/`/*`.length; // kept'
+        self.assertEqual(js_parser.extract_comments(code),
+                         [common.Comment(' kept', 1)])
+
+    def testQuotedDivisorInTemplateExpression(self):
+        code = 'const ratio = `${n/"2"}`; // kept'
+        self.assertEqual(js_parser.extract_comments(code),
+                         [common.Comment(' kept', 1)])
+
+    def testCommentsInTemplateExpressions(self):
+        code = ('const msg = `${format({key: "}"}, /* kept */ '
+                '`${value /* nested */}/*`)}/*`; // end')
+        expected = [
+            common.Comment(' kept ', 1, multiline=True),
+            common.Comment(' nested ', 1, multiline=True),
+            common.Comment(' end', 1)
+        ]
+        self.assertEqual(js_parser.extract_comments(code), expected)
+
     def testMultiLineCommentUnterminated(self):
         code = 'a = 1 /* Unterminated\\n comment'
         self.assertRaises(common.UnterminatedCommentError,
